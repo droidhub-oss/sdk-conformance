@@ -1,16 +1,16 @@
 # DroidHub SDK specification
 
-Version 1 (draft, 2026-12-29). What every DroidHub SDK must do, in every language and on every board, so a
+Version 1 (draft 2, 2026-12-29: the open questions of draft 1 are decided). What every DroidHub SDK must do, in every language and on every board, so a
 dozen SDKs behave like one product. The conformance suite in this repository checks these rules; a rule's
 id (`AUTH-1`) is what its cases cite.
 
 **MUST** and **MUST NOT** are requirements: an SDK that breaks one fails conformance. **SHOULD** is
-expected unless the platform can't (a microcontroller has no media). Items marked **DECIDE** are open
-questions with the current behaviour noted; they become rules once decided.
+expected unless the platform can't (a microcontroller has no media). Where a rule allows two behaviours, it
+says which SDK does which.
 
 The server is the source of truth: where an SDK and the API disagree, the API is right and the SDK changes.
-Today's SDKs: JavaScript (`@droidhub/sdk`, `@droidhub/sdk-node`), Python (`droidhub`), microcontrollers
-(`DroidHub`, through the data relay).
+Today's SDKs: JavaScript (`@droidhub/sdk`, `@droidhub/sdk-node`), Python (`droidhub`), C++ (`DroidHub` for
+CMake), microcontrollers (`DroidHub`, through the data relay).
 
 ## 1. Keys and auth
 
@@ -46,8 +46,12 @@ Today's SDKs: JavaScript (`@droidhub/sdk`, `@droidhub/sdk-node`), Python (`droid
   - `401`, `403`, `404`, `400`: the key, the room or the options are wrong. A device waits at least 60 seconds.
   - `402 usage_limit_reached`, `402 spend_cap_reached`: a billing state. A device waits at least 15 minutes.
   - `409 room_full` and the `too_many_*` limits: a device waits `Retry-After`, else 30 seconds.
-- **ERR-6** HTTP requests time out. **DECIDE** the value: today JavaScript has none, Python 60 s, the
-  microcontroller SDK 8 s to connect and 10 s to read. Proposal: 30 s for REST, 10 s for a device's connect.
+- **ERR-6** Every HTTP request times out after 60 seconds by default, answer included; each client can set its
+  own limit, and 0 turns it off. A timeout is `network_error`, status 0, and is retried only as ERR-4 allows
+  (reads, and a device's connect). The option follows the SDK's naming: `timeoutMs` (JavaScript), `timeout` in
+  seconds (Python), `timeoutSeconds` (C++), `setHttpTimeout(ms)` (microcontrollers). A platform whose HTTP
+  client can't do this exactly documents how it differs: the ESP32's counts from the last data received and
+  waits 65.5 seconds at most, which is what 0 means there.
 
 ## 3. REST
 
@@ -77,9 +81,9 @@ Today's SDKs: JavaScript (`@droidhub/sdk`, `@droidhub/sdk-node`), Python (`droid
 - **DATA-4** A message's sender is the media server's identity for it, or null when unknown (a server-sent
   message, a newcomer's first moments). An SDK MUST NOT take the sender from the message's contents.
 - **DATA-5** Sending refuses, in order: `not_connected` when the connection has ended, `insufficient_capability`,
-  `estopped` (409) while the room is e-stopped, then the topic and size checks.
-  **DECIDE** sending while reconnecting: JavaScript and Python send (the media server may queue it), the
-  microcontroller SDK refuses with `not_connected`.
+  `estopped` (409) while the room is e-stopped, then the topic and size checks. While reconnecting, an SDK
+  whose transport queues messages sends (WebRTC: JavaScript, Python, C++), and one whose transport can't
+  refuses with `not_connected` (the microcontroller SDK, through the relay). Both conform.
 
 ## 6. RPC
 
@@ -100,10 +104,15 @@ Today's SDKs: JavaScript (`@droidhub/sdk`, `@droidhub/sdk-node`), Python (`droid
 - **ESTOP-1** The e-stop state is read from the room's metadata (`droidhub.estop`), or the relay's `ready` and
   `estop` frames. It is current from the moment of joining.
 - **ESTOP-2** While e-stopped, sending data and making RPC calls fail locally with `estopped` (409).
-- **ESTOP-3** A change emits an event with `{at, reason}`, or null when cleared. **DECIDE** an event at join for
-  a room that's already e-stopped: the microcontroller SDK emits one, JavaScript and Python don't.
-- **ESTOP-4** Room metadata carries `droidhub.v`. An SDK MUST check it; a version it doesn't know means the
-  e-stop state can't be read, and the SDK treats the room as e-stopped (fail safe), rather than as clear.
+- **ESTOP-3** A change emits an event with `{at, reason}`, or null when cleared. At join, it depends on when the
+  app can listen. Where handlers are attached after connect returns (JavaScript, Python, C++), there's no event
+  for the state at join: it's readable from the connection at once (ESTOP-1). Where handlers are registered
+  before joining (the microcontroller SDK), joining a room that's already e-stopped emits one.
+- **ESTOP-4** Room metadata is `{"droidhub":{"v":1,"estop":…,…}}`. An SDK MUST check `droidhub.v`. A version
+  it doesn't know (anything but the integer 1) means the e-stop state can't be read: the SDK treats the room
+  as e-stopped (fail safe), not as clear, with a reason saying the SDK needs updating. A missing `v` (an
+  older server) reads as usual. The relay applies this rule for the devices it carries; a device treats an
+  `estop` it can't read (neither null nor an object) the same way.
 
 ## 8. Failsafe
 
@@ -128,11 +137,10 @@ The failsafe is what a device does when commands stop. Every SDK has one with th
 
 - **LINK-1** A connection's states are `connecting`, `connected`, `reconnecting`, `disconnected`, with events for
   each change.
-- **LINK-2** **DECIDE** automatic rejoin. Today JavaScript and Python resume only within the media server's own
-  reconnect and end for good after; the microcontroller SDK rejoins forever with a fresh grant each time and
-  its failsafe survives. Proposal: an SDK MAY rejoin automatically; if it does, it MUST ask for a fresh grant
-  each time (AUTH-5), back off from 1 s doubling to 60 s with ±20 % jitter, reset after a successful join, and
-  keep its failsafe stopped until input after the rejoin (FS-5).
+- **LINK-2** An SDK MAY rejoin automatically after the link ends. If it does, it MUST ask for a fresh grant each
+  time (AUTH-5), back off from 1 s doubling to 60 s with ±20 % jitter, reset after a successful join, and keep
+  its failsafe stopped until input after the rejoin (FS-5). Today the microcontroller SDK rejoins; JavaScript,
+  Python and C++ resume only within the media server's own reconnect, and end for good after it.
 - **LINK-3** An SDK MUST NOT rejoin after `superseded` (another connection took this identity) or `removed`
   (the room or an admin removed it): two devices with one identity would evict each other forever.
 - **LINK-4** The reason a connection ended is one of: `superseded`, `removed`, `room_closed`, `estopped`,
@@ -142,9 +150,19 @@ The failsafe is what a device does when commands stop. Every SDK has one with th
 
 - **VER-1** Every SDK follows semantic versioning and keeps a changelog; see the support policy
   (`docs/sdk/support`).
-- **VER-2** Every API request names the SDK and its version in a `DroidHub-SDK` header, e.g.
-  `DroidHub-SDK: js/0.8.0` (a browser can't set `User-Agent`). The relay hello carries the same in `sdk`.
+- **VER-2** Every API request sends `DroidHub-SDK: <sdk>/<version>`, where `<sdk>` is `js`, `python`, `cpp` or
+  `arduino` and the version is that SDK's own version constant: `DroidHub-SDK: js/0.8.0`. Browsers send it
+  too (a browser can't set `User-Agent`; the API's CORS allows this header). The relay hello carries the same
+  value in `sdk`.
 - **VER-3** The relay protocol is versioned in its hello (`v`). A relay that doesn't speak a client's version
   answers `unsupported_version`, not a generic error, so a device in the field can say so.
+  `unsupported_version` is a reserved code: SDKs pass it through unchanged (ERR-2).
 - **VER-4** This specification is versioned. A change that alters a MUST is a new version; SDKs say which
-  version they conform to in their changelogs.
+  version they conform to in their changelogs. The room's state in its metadata has its own version
+  (`droidhub.v`, ESTOP-4), and so does the relay protocol (VER-3).
+
+## Changes
+
+- **Version 1, draft 2** (2026-12-29): decided ERR-6 (60 s timeouts), DATA-5 (sending while reconnecting),
+  ESTOP-3 (the event at join), ESTOP-4 (the room-state version, fail safe), LINK-2 (automatic rejoin),
+  VER-2 (the `DroidHub-SDK` header) and VER-3 (`unsupported_version`).

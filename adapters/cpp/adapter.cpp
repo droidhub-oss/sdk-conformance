@@ -13,6 +13,7 @@ int main(int argc, char** argv) {
     const std::string op = action.value("op", "");
     droidhub::ClientOptions options;
     options.baseUrl = action.value("baseUrl", "");
+    if (action.contains("timeoutMs") && action["timeoutMs"].is_number()) options.timeoutSeconds = action["timeoutMs"].get<double>() / 1000;
     droidhub::DroidHub dh(action.value("key", ""), options);
     droidhub::ConnectOptions join;
     if (action.contains("identity") && action["identity"].is_string()) join.identity = action["identity"].get<std::string>();

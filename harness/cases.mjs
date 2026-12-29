@@ -1,5 +1,5 @@
-// Conformance cases, phase 1: keys, auth, errors, retries, paging and versions (SPEC.md sections 1–3, 10).
-// Each case names the rules it checks. `rest` runs against SDKs with a REST client (JavaScript, Python) through
+// Conformance cases, phase 1: keys, auth, errors, retries, timeouts, paging and versions (SPEC.md sections 1–3, 10).
+// Each case names the rules it checks. `rest` runs against SDKs with a REST client (JavaScript, Python, C++) through
 // their adapter; `device` runs against the microcontroller core with a simulated clock. A case may have both.
 import { apiError, grant } from "./mock.mjs";
 
@@ -203,10 +203,53 @@ export const cases = [
   {
     id: "C15",
     rules: ["VER-2"],
-    // VER-2 is proposed, not agreed: no SDK sends the header yet. Shown as "todo", not counted as a failure.
-    proposed: true,
     title: "Requests name the SDK and its version in a DroidHub-SDK header",
-    rest: { action: { op: "rooms.list", key: API }, script: [{ status: 200, body: { rooms: [] } }], check: (r, reqs) => /^\w+\/\d+\.\d+\.\d+/.test(reqs[0]?.headers["droidhub-sdk"] ?? "") },
+    rest: {
+      action: { op: "rooms.create", key: API },
+      script: [{ status: 201, body: { room: { id: "room_1" } } }],
+      check: (r, reqs, sdk) => r.ok && new RegExp(`^${sdk}/\\d+\\.\\d+\\.\\d+$`).test(reqs[0]?.headers["droidhub-sdk"] ?? ""),
+    },
+    device: {
+      key: API,
+      identity: "rover-1",
+      async run(d) {
+        await d.started();
+        return /^arduino\/\d+\.\d+\.\d+$/.test(d.requests[0]?.sdk ?? "");
+      },
+    },
+  },
+  {
+    id: "C16",
+    rules: ["ERR-6", "ERR-4"],
+    title: "A write with no answer times out as network_error, status 0, and isn't retried",
+    rest: {
+      action: { op: "rooms.create", key: API, timeoutMs: 300 },
+      script: [{ hang: true }, { status: 201, body: { room: { id: "room_1" } } }],
+      check: (r, reqs) => r.code === "network_error" && r.status === 0 && reqs.length === 1,
+    },
+    // The device's platform makes the request and gives up; the core asks for 60 s, then backs off and tries again.
+    device: {
+      key: API,
+      identity: "rover-1",
+      async run(d) {
+        await d.started();
+        const asked = d.requests[0]?.timeoutMs === 60_000;
+        await d.answer(0);
+        const told = d.seen().some((l) => l.startsWith("error network_error"));
+        await d.advance(2_000);
+        return asked && told && d.requests.length === 2;
+      },
+    },
+  },
+  {
+    id: "C17",
+    rules: ["ERR-6", "ERR-4"],
+    title: "A read with no answer times out and is retried",
+    rest: {
+      action: { op: "rooms.list", key: API, timeoutMs: 300 },
+      script: [{ hang: true }, { status: 200, body: { rooms: [] } }],
+      check: (r, reqs) => r.ok && reqs.length === 2 && reqs[1].at - reqs[0].at >= 250,
+    },
   },
 ];
 

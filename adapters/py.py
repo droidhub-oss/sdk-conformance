@@ -14,7 +14,8 @@ from droidhub import DroidHub, DroidHubError
 
 
 async def run(action: Dict[str, Any]) -> Any:
-    dh = DroidHub(key=action["key"], base_url=action["baseUrl"])
+    timeout = {"timeout": action["timeoutMs"] / 1000} if "timeoutMs" in action else {}
+    dh = DroidHub(key=action["key"], base_url=action["baseUrl"], **timeout)
     op = action["op"]
     identity = {"identity": action["identity"]} if action.get("identity") else {}
     if op == "construct":

@@ -1,5 +1,6 @@
 // A scripted stand-in for the DroidHub API: each request takes the next scripted answer, and every
-// request is recorded (method, path, query, headers, body, when) for the case to check.
+// request is recorded (method, path, query, headers, body, when) for the case to check. An answer of
+// { hang: true } never comes: the request waits until the client gives up.
 import http from "node:http";
 
 export async function startMock() {
@@ -12,6 +13,7 @@ export async function startMock() {
       const url = new URL(req.url, "http://mock");
       requests.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), headers: req.headers, body, at: Date.now() });
       const answer = script.shift() ?? { status: 599, body: { error: { code: "unscripted", message: "No answer scripted for this request." } } };
+      if (answer.hang) return;
       const text = typeof answer.body === "string" ? answer.body : JSON.stringify(answer.body ?? {});
       res.writeHead(answer.status, { "content-type": typeof answer.body === "string" ? "text/plain" : "application/json", ...(answer.headers ?? {}) });
       res.end(text);
@@ -27,7 +29,11 @@ export async function startMock() {
       requests = [];
     },
     requests: () => requests,
-    close: () => new Promise((resolve) => server.close(resolve)),
+    close: () =>
+      new Promise((resolve) => {
+        server.close(resolve);
+        server.closeAllConnections(); // the requests left hanging
+      }),
   };
 }
 

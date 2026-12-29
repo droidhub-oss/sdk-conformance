@@ -33,7 +33,7 @@ for (const c of cases) {
     }
     // An SDK without this operation (the C++ SDK has no event log) doesn't take the case.
     if (outcome.code === "unsupported_op") continue;
-    const pass = Boolean(c.rest.check(outcome, mock.requests()));
+    const pass = Boolean(c.rest.check(outcome, mock.requests(), sdk.name));
     results.push({ case: c.id, sdk: sdk.name, pass, outcome, requests: mock.requests().length });
   }
   if (device && c.device) {

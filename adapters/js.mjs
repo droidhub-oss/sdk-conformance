@@ -1,6 +1,6 @@
 // Conformance adapter for @droidhub/sdk: runs one action and prints its outcome as one JSON line.
 //   SDK_JS_DIR=<sdk-js checkout, built> node adapters/js.mjs '<action json>'
-// Action: { op, key, baseUrl, room?, identity?, name? }
+// Action: { op, key, baseUrl, room?, identity?, name?, timeoutMs? }
 //   op: construct | rooms.list | rooms.create | grant | connect | events.iterate
 // Outcome: { ok: true, value } or { ok: false, code, status, retryAfter, requestId }
 import { pathToFileURL } from "node:url";
@@ -13,7 +13,7 @@ const action = JSON.parse(process.argv[2]);
 const out = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
 
 try {
-  const dh = new DroidHub({ key: action.key, baseUrl: action.baseUrl });
+  const dh = new DroidHub({ key: action.key, baseUrl: action.baseUrl, ...(action.timeoutMs !== undefined ? { timeoutMs: action.timeoutMs } : {}) });
   let value = null;
   switch (action.op) {
     case "construct":
