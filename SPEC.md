@@ -1,8 +1,8 @@
 # DroidHub SDK specification
 
-Version 1 (draft 2, 2026-12-29: the open questions of draft 1 are decided). What every DroidHub SDK must do, in every language and on every board, so a
-dozen SDKs behave like one product. The conformance suite in this repository checks these rules; a rule's
-id (`AUTH-1`) is what its cases cite.
+Version 1 (draft 2, 2026-12-29: the open questions of draft 1 are decided). What every DroidHub SDK must
+do, in every language and on every board, so a dozen SDKs behave like one product. The conformance suite in
+this repository checks these rules; a rule's id (`AUTH-1`) is what its cases cite.
 
 **MUST** and **MUST NOT** are requirements: an SDK that breaks one fails conformance. **SHOULD** is
 expected unless the platform can't (a microcontroller has no media). Where a rule allows two behaviours, it
