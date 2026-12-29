@@ -4,10 +4,11 @@
 each SDK, through a small adapter per SDK, and prints one table.
 
 ```
-Case  Rules          js    python  arduino
-C01   AUTH-1         pass  pass    pass     A key that isn't a DroidHub key fails locally with invalid_key
-C04   ERR-1,ERR-5    pass  pass    pass     401 passes its code, status and requestId through
-C15   VER-2          todo  todo    –        Requests name the SDK and its version in a DroidHub-SDK header
+Case  Rules          js    python  cpp   arduino
+C01   AUTH-1         pass  pass    pass  pass     A key that isn't a DroidHub key fails locally with invalid_key
+C04   ERR-1,ERR-5    pass  pass    pass  pass     401 passes its code, status and requestId through
+C12   REST-2         pass  pass    –     –        Iterating sends each page's next as before, and stops at null
+C15   VER-2          todo  todo    todo  –        Requests name the SDK and its version in a DroidHub-SDK header
 …
 ```
 
@@ -23,6 +24,9 @@ Node 20 or later. Point it at the SDKs you have; any you leave out are skipped.
 export SDK_JS_DIR=~/src/sdk-js
 # Python: an interpreter with droidhub installed (pip install -e ~/src/sdk-python)
 export SDK_PYTHON=~/src/sdk-python/.venv/bin/python
+# C++: the adapter, built against a checkout of droidhub-oss/sdk-cpp
+cmake -S adapters/cpp -B /tmp/cpp-adapter -DSDK_CPP_DIR=~/src/sdk-cpp && cmake --build /tmp/cpp-adapter
+export SDK_CPP_ADAPTER=/tmp/cpp-adapter/droidhub_cpp_adapter
 # Microcontrollers: the core of droidhub-oss/sdk-arduino as a process
 export CLIENT_HOST=/tmp/client_host
 (cd ~/src/sdk-arduino && pio pkg install -e native && clang++ -std=c++17 -Isrc \
@@ -36,7 +40,7 @@ node harness/run.mjs --json report.json
 
 - `harness/mock.mjs` stands in for the DroidHub API. Each request takes the next scripted answer, and every
   request is recorded (method, path, query, headers, body, time).
-- `adapters/` holds one adapter per SDK. A REST adapter (`js.mjs`, `py.py`) runs one action, such as
+- `adapters/` holds one adapter per SDK. A REST adapter (`js.mjs`, `py.py`, `cpp/`) runs one action, such as
   `rooms.list` or `grant`, against the mock and prints the outcome as one JSON line:
   `{ok, value}` or `{ok: false, code, status, retryAfter, requestId}`. The microcontroller adapter
   (`arduino.mjs`) drives the core with a simulated clock, so a 15-minute wait takes milliseconds.
@@ -46,7 +50,8 @@ node harness/run.mjs --json report.json
 ## Adding an SDK
 
 Write an adapter that takes the action JSON as its first argument and prints the outcome line. The ops are
-`construct`, `rooms.list`, `rooms.create`, `grant`, `connect` and `events.iterate`. Add it to the list at
+`construct`, `rooms.list`, `rooms.create`, `grant`, `connect` and `events.iterate`; for an op the SDK
+doesn't have, print `{"ok": false, "code": "unsupported_op"}` and the case shows `–`. Add it to the list at
 the top of `harness/run.mjs`. A new SDK isn't released until its column has no `FAIL`.
 
 ## What's covered

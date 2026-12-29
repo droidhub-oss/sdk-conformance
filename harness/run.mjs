@@ -1,5 +1,5 @@
 // Runs every conformance case against every SDK that has an adapter configured, and prints a table.
-//   SDK_JS_DIR=… SDK_PYTHON=… CLIENT_HOST=… node harness/run.mjs [--json report.json]
+//   SDK_JS_DIR=… SDK_PYTHON=… SDK_CPP_ADAPTER=… CLIENT_HOST=… node harness/run.mjs [--json report.json]
 // An SDK whose adapter isn't configured is skipped. Exit status 1 when any case fails.
 import { execFile } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -13,6 +13,7 @@ const here = new URL("..", import.meta.url).pathname;
 const restSdks = [
   process.env.SDK_JS_DIR && { name: "js", cmd: process.execPath, args: (a) => [`${here}adapters/js.mjs`, a] },
   process.env.SDK_PYTHON && { name: "python", cmd: process.env.SDK_PYTHON, args: (a) => [`${here}adapters/py.py`, a] },
+  process.env.SDK_CPP_ADAPTER && { name: "cpp", cmd: process.env.SDK_CPP_ADAPTER, args: (a) => [a] },
 ].filter(Boolean);
 const device = process.env.CLIENT_HOST ? { name: "arduino" } : null;
 
@@ -30,6 +31,8 @@ for (const c of cases) {
     } catch (err) {
       outcome = { ok: false, code: "adapter_failed", message: String(err.message).slice(0, 200) };
     }
+    // An SDK without this operation (the C++ SDK has no event log) doesn't take the case.
+    if (outcome.code === "unsupported_op") continue;
     const pass = Boolean(c.rest.check(outcome, mock.requests()));
     results.push({ case: c.id, sdk: sdk.name, pass, outcome, requests: mock.requests().length });
   }
