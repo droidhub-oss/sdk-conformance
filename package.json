@@ -1,0 +1,9 @@
+{
+  "name": "droidhub-sdk-conformance",
+  "private": true,
+  "type": "module",
+  "description": "The DroidHub SDK specification and the conformance suite every SDK must pass.",
+  "scripts": {
+    "test": "node harness/run.mjs"
+  }
+}
