@@ -11,7 +11,7 @@ import { createInterface } from "node:readline";
 export function startDevice({ key, room = "room_1", identity = "" }) {
   const bin = process.env.CLIENT_HOST;
   if (!bin) throw new Error("Set CLIENT_HOST to a built sdk-arduino client_host.");
-  const args = [key, "https://mock.droidhub.test", "wss://relay.droidhub.test/v1/connect", room];
+  const args = [key, "https://mock.droidhub.test", room];
   if (identity) args.push(identity);
   const child = spawn(bin, args, { stdio: ["pipe", "pipe", "inherit"] });
   const lines = [];

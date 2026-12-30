@@ -19,7 +19,7 @@ apply to that SDK (a microcontroller has no REST client).
 
 ## Run it
 
-Node 20 or later. Point it at the SDKs you have; any you leave out are skipped.
+Node 22 or later. Point it at the SDKs you have; any you leave out are skipped.
 
 ```sh
 # JavaScript: a built checkout of droidhub-oss/sdk-js (npm install && npm run build)
@@ -62,5 +62,5 @@ the top of `harness/run.mjs`. A new SDK isn't released until its column has no `
 
 Phase 1 covers keys and auth, errors, retries and timeouts, REST paging and versions (SPEC sections 1–3 and
 10). Data,
-RPC, e-stop, failsafe and the link (sections 4–9) need a scripted room as well as a scripted API; that's
+RPC, the pause, failsafe and the link (sections 4–9) need a scripted room as well as a scripted API; that's
 phase 2. Until then, each SDK's own tests check those rules.

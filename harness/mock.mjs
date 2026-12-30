@@ -40,9 +40,10 @@ export async function startMock() {
 /** A DroidHub error body. */
 export const apiError = (code, message = code, extra = {}) => ({ error: { code, message, ...extra } });
 
-/** A connect grant. */
-export const grant = (kind = "livekit", extra = {}) => ({
-  transport: { kind, url: "wss://media.example", token: "t" },
+/** A connect grant for data alone, or with whatever `extra` changes. */
+export const grant = (extra = {}) => ({
+  data: { kind: "websocket", url: "ws://127.0.0.1:1/v1/connect?room=room_1", token: "t" },
+  transport: null,
   room: { id: "room_1" },
   identity: "rover-1",
   can: ["data.publish"],
