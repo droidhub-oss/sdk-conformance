@@ -178,8 +178,21 @@ export const cases = [
   {
     id: "C13",
     rules: ["AUTH-6"],
-    title: "A grant for a transport the SDK doesn't support fails with unsupported_transport, without joining",
-    rest: { action: { op: "connect", key: API, room: "room_1", identity: "rover-1" }, script: [{ status: 200, body: grant("quic") }], check: (r) => r.code === "unsupported_transport" },
+    title: "A grant whose data travels some way the SDK doesn't support fails with unsupported_transport, without joining",
+    rest: {
+      action: { op: "connect", key: API, room: "room_1", identity: "rover-1" },
+      script: [{ status: 200, body: grant({ data: { kind: "quic", url: "https://relay.example", token: "t" } }) }],
+      check: (r) => r.code === "unsupported_transport",
+    },
+    device: {
+      key: API,
+      identity: "rover-1",
+      async run(d) {
+        await d.started();
+        await d.answer(200, grant({ data: { kind: "quic", url: "https://relay.example", token: "t" } }));
+        return d.seen().some((l) => l.startsWith("error unsupported_transport")) && !d.lines.some((l) => l.startsWith("W "));
+      },
+    },
   },
   {
     id: "C14",
@@ -249,6 +262,56 @@ export const cases = [
       action: { op: "rooms.list", key: API, timeoutMs: 300 },
       script: [{ hang: true }, { status: 200, body: { rooms: [] } }],
       check: (r, reqs) => r.ok && reqs.length === 2 && reqs[1].at - reqs[0].at >= 250,
+    },
+  },
+  {
+    id: "C18",
+    rules: ["AUTH-6"],
+    title: "A grant whose video and audio travel some way the SDK doesn't support fails with unsupported_transport",
+    rest: {
+      action: { op: "connect", key: API, room: "room_1", identity: "rover-1" },
+      script: [{ status: 200, body: grant({ can: ["video.receive", "data.publish"], transport: { kind: "quic", url: "https://media.example", token: "t" } }) }],
+      check: (r) => r.code === "unsupported_transport",
+    },
+  },
+  {
+    id: "C19",
+    rules: ["AUTH-6"],
+    title: "A grant with nowhere for data to go fails with unsupported_transport",
+    rest: {
+      action: { op: "connect", key: API, room: "room_1", identity: "rover-1" },
+      script: [{ status: 200, body: grant({ data: null }) }],
+      check: (r) => r.code === "unsupported_transport",
+    },
+    device: {
+      key: API,
+      identity: "rover-1",
+      async run(d) {
+        await d.started();
+        await d.answer(200, grant({ data: null }));
+        return d.seen().some((l) => l.startsWith("error unsupported_transport"));
+      },
+    },
+  },
+  {
+    id: "C20",
+    rules: ["VER-5", "ERR-5"],
+    title: "426 sdk_outdated passes through; a device waits at least 60 s",
+    rest: {
+      action: { op: "connect", key: API, room: "room_1", identity: "rover-1" },
+      script: [{ status: 426, body: apiError("sdk_outdated", "Update it.") }],
+      check: (r, reqs) => r.code === "sdk_outdated" && r.status === 426 && reqs.length === 1,
+    },
+    device: {
+      key: API,
+      identity: "rover-1",
+      async run(d) {
+        await d.started();
+        await d.answer(426, apiError("sdk_outdated", "Update it."));
+        const told = d.seen().some((l) => l.startsWith("error sdk_outdated"));
+        await d.advance(59_000);
+        return told && d.requests.length === 1;
+      },
     },
   },
 ];
